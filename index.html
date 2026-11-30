@@ -2451,7 +2451,7 @@ function wireDrop(el, onFiles){
 
 function normPage(im){
   if(!im) return null;
-  if(im.kind==="text") return {id:im.id||uid(), kind:"text", html:String(im.html||""), ...(im.off?{off:true}:{})};
+  if(im.kind==="text") return {id:im.id||uid(), kind:"text", html:String(im.html||""), ...(im.off?{off:true}:{}), ...(im.cont?{cont:true}:{})};
   if(!im.src) return null;
   const o={id:im.id||uid(), src:im.src, name:im.name||""};
   if(im.thumb) o.thumb=im.thumb;
@@ -2767,7 +2767,7 @@ function docHeader(ref, withThumbs){
     ...(state.divPages===false ? {divPages:false} : {}),
     items: state.items.map(it=> ({...(isChapter(it) ? {id:it.id, type:"jalon", title:it.title, ...(it.divHtml?{divHtml:it.divHtml}:{})} : {id:it.id, type:it.type, name:it.name}), ...(it.off?{off:true}:{}), ...(it.layout>1?{layout:it.layout}:{}),
       images: (it.images||[]).map(im=>{
-        if(im.kind==="text") return {id:im.id, kind:"text", html:im.html||"", ...(im.off?{off:true}:{})};
+        if(im.kind==="text") return {id:im.id, kind:"text", html:im.html||"", ...(im.off?{off:true}:{}), ...(im.cont?{cont:true}:{})};
         const o={id:im.id, name:im.name||"", m:ref(im.src)};
         if(im.off) o.off=true;
         if(withThumbs && im.thumb) o.thumb=im.thumb;
@@ -3556,7 +3556,7 @@ $("#atSend").addEventListener("click", async ()=>{
 
 /* =====================================================================
    TRAITEMENT DE TEXTE : pages de texte éditées directement dans l'aperçu, page par page.
-   Quand la page est pleine, un bouton « Créer une seconde page ? » envoie la suite sur une nouvelle page.
+   Quand la page est pleine, la suite du texte continue toute seule sur une nouvelle page, juste après, dans le même jalon (paragraphes, listes et tableaux sont coupés proprement) ; si le texte raccourcit, la suite remonte et les pages vides disparaissent.
    Chaque frappe remplace l'objet page par une copie (v+1) : l'historique reste juste.
    ===================================================================== */
 try{ document.execCommand("defaultParagraphSeparator", false, "p"); }catch(e){}
@@ -3589,8 +3589,10 @@ function txCommit(ed){
 function txCheckOverflow(ed){
   const more = ed.parentElement && ed.parentElement.querySelector(".tx-more");
   const over = ed.scrollHeight > ed.clientHeight + 2;
-  ed.classList.toggle("over", over);
-  if(more) more.hidden = !over;
+  const isDiv = String(ed.dataset.img).startsWith("div:");
+  ed.classList.toggle("over", over && isDiv);
+  if(more) more.hidden = !(over && isDiv);
+  if(over && !isDiv) txQueueFlow(ed.dataset.img);
   ed.classList.toggle("blank", isBlankHtml(ed.innerHTML));
 }
 function wireTextPage(page, ed, more, imgId){
@@ -3603,6 +3605,7 @@ function wireTextPage(page, ed, more, imgId){
   ed.addEventListener("input", ()=>{
     if(!ed.firstElementChild && ed.textContent.trim()){ document.execCommand("formatBlock", false, "p"); }
     txCommit(ed); txCheckOverflow(ed); txState();
+    txFlowSoon(ed);
   });
   ed.addEventListener("blur", ()=>{
     clearTimeout(txHistTimer); recordHistory();
@@ -3674,6 +3677,166 @@ function focusTextPage(id, atStart){
     ed.focus({preventScroll:true});
     const r=document.createRange(); r.selectNodeContents(ed); r.collapse(!!atStart);
     const s=getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+}
+
+/* =====================================================================
+   PAGINATION AUTOMATIQUE DES PAGES DE TEXTE
+   Un texte trop long pour sa page continue tout seul sur une page « suite » (cont:true), insérée juste après,
+   dans le même jalon ; s'il raccourcit, la suite remonte et les pages vides disparaissent.
+   Les paragraphes, listes et tableaux sont coupés proprement (le tableau répète sa ligne d'en-tête).
+   ===================================================================== */
+let txMeasureEd=null;
+function txMeasurer(hmm){
+  if(!txMeasureEd){
+    const pg=h("div","page page-text"); pg.style.cssText="position:fixed;left:-40000px;top:0;visibility:hidden;pointer-events:none;zoom:1";
+    txMeasureEd=h("div","tx-edit tx-content"); pg.append(txMeasureEd); document.body.append(pg);
+  }
+  txMeasureEd.style.top="0mm"; txMeasureEd.style.height=hmm+"mm";
+  return txMeasureEd;
+}
+const TX_BLOCKS=/^(P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|FIGURE|SECTION)$/;
+/* coupe un nœud qui dépasse la limite (px, depuis le haut de l'éditeur) ; renvoie la suite (élément détaché) ou null */
+function txCut(node, ed, limit){
+  const edTop=ed.getBoundingClientRect().top, bottomOf=n=>n.getBoundingClientRect().bottom-edTop;
+  if(node.tagName==="TABLE"){
+    const rows=[...node.rows]; let k=rows.findIndex(r=>bottomOf(r)>limit);
+    const head=rows[0] && rows[0].querySelector("th") ? rows[0] : null;
+    if(k<=0 || (head && k<=1)) return null;
+    const t=node.cloneNode(false); t.dataset.cont="1"; const tb=document.createElement("tbody"); t.append(tb);
+    if(head){ const hr=head.cloneNode(true); hr.dataset.rh="1"; tb.append(hr); }
+    rows.slice(k).forEach(r=>tb.append(r));
+    return t;
+  }
+  const kids=[...node.children].filter(n=>TX_BLOCKS.test(n.tagName));
+  if(kids.length && kids.length===node.children.length){        // bloc qui contient d'autres blocs (liste, div…)
+    let k=kids.findIndex(n=>bottomOf(n)>limit); if(k<0) return null;
+    const inner = txCut(kids[k], ed, limit);
+    if(!inner && k===0) return null;
+    const t=node.cloneNode(false); t.dataset.cont="1"; t.removeAttribute("id");
+    if(node.tagName==="OL"){ const st=(+node.getAttribute("start")||1); t.setAttribute("start", st + k + (inner?0:0)); }
+    if(inner) t.append(inner); else t.append(kids[k]);
+    kids.slice(k+1).forEach(n=>t.append(n));
+    return t;
+  }
+  // texte : on cherche le dernier caractère qui tient, puis on recule au début du mot
+  const tw=document.createTreeWalker(node, NodeFilter.SHOW_TEXT), texts=[]; let n, total=0;
+  while((n=tw.nextNode())){ if(n.data.length){ texts.push({n, a:total}); total+=n.data.length; } }
+  if(!total) return null;
+  const at=i=>{ let j=texts.length-1; while(j>0 && texts[j].a>i) j--; return {n:texts[j].n, o:i-texts[j].a}; };
+  const r=document.createRange();
+  const fits=i=>{ const p=at(i); r.setStart(p.n,p.o); r.setEnd(p.n,Math.min(p.n.data.length,p.o+1)); const rc=r.getClientRects(); const b=rc.length?rc[rc.length-1].bottom-edTop:0; return b<=limit; };
+  let lo=0, hi=total-1; if(!fits(0)) return null;
+  while(lo<hi){ const mid=(lo+hi+1)>>1; if(fits(mid)) lo=mid; else hi=mid-1; }
+  let cut=lo+1;
+  // recule au début du mot
+  const full=texts.map(t=>t.n.data).join("");
+  while(cut>0 && cut<total && !/\s/.test(full[cut-1])) cut--;
+  if(cut<=0) return null;
+  const p=at(cut); r.setStart(p.n,p.o); r.setEnd(node, node.childNodes.length);
+  const frag=r.extractContents();
+  const t=node.cloneNode(false); t.dataset.cont="1"; t.removeAttribute("id"); t.append(frag);
+  const f=document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(); if(f) f.data=f.data.replace(/^\s+/,"");
+  return t;
+}
+/* découpe un HTML en pages : cap0 = hauteur utile de la 1re page (mm), capN = celle des suivantes */
+function txPaginate(html, cap0, capN){
+  const out=[]; let rest=html, guard=0;
+  while(guard++<300){
+    const ed=txMeasurer(out.length?capN:cap0);
+    ed.innerHTML = rest || "<p><br></p>";
+    const limit=ed.clientHeight;
+    if(ed.scrollHeight<=limit+2){ out.push(ed.innerHTML); break; }
+    const kids=[...ed.children], edTop=ed.getBoundingClientRect().top;
+    const k=kids.findIndex(n=>n.getBoundingClientRect().bottom-edTop>limit+1);
+    if(k<0){ out.push(ed.innerHTML); break; }
+    const tail = (kids[k].getBoundingClientRect().top-edTop < limit-6) ? txCut(kids[k], ed, limit) : null;
+    let moved = tail ? [tail, ...kids.slice(k+1)] : kids.slice(k===0 ? 1 : k);
+    if(!moved.length){ out.push(ed.innerHTML); break; }
+    const restHtml = moved.map(m=>m.outerHTML).join("");
+    moved.forEach(m=>{ if(m.parentNode===ed) m.remove(); });
+    out.push(ed.innerHTML); rest=restHtml;
+  }
+  return out;
+}
+/* recolle les pages d'une suite (les morceaux coupés se rejoignent) */
+function txJoin(htmls){
+  const box=document.createElement("div");
+  htmls.forEach(hh=>{
+    const tmp=document.createElement("div"); tmp.innerHTML=hh||"";
+    if(isBlankHtml(tmp.innerHTML)) return;
+    let first=tmp.firstElementChild;
+    while(first && first.dataset && first.dataset.cont){
+      const last=box.lastElementChild; if(!last || last.tagName!==first.tagName) break;
+      if(first.tagName==="TABLE"){ const rows=[...first.rows].filter(r=>!r.dataset.rh); const tb=last.tBodies[last.tBodies.length-1]||last; rows.forEach(r=>tb.append(r)); first.remove(); }
+      else{
+        // listes / blocs imbriqués : on recolle aussi le premier enfant s'il était coupé
+        const fc=first.firstElementChild, lc=last.lastElementChild;
+        if(fc && fc.dataset && fc.dataset.cont && lc && lc.tagName===fc.tagName && !/^(TABLE)$/.test(fc.tagName)){ while(fc.firstChild) lc.append(fc.firstChild); fc.remove(); }
+        while(first.firstChild) last.append(first.firstChild); first.remove();
+      }
+      first=tmp.firstElementChild;
+    }
+    while(tmp.firstChild) box.append(tmp.firstChild);
+  });
+  return box.innerHTML;
+}
+/* repagine la suite de pages qui contient la page id ; renvoie true si quelque chose a changé */
+function txReflow(id){
+  const f=findPage(id); if(!f || f.img.kind!=="text") return false;
+  const L=f.sec.images; let k0=f.k;
+  while(k0>0 && L[k0].cont && L[k0-1] && L[k0-1].kind==="text") k0--;
+  let k1=k0+1; while(L[k1] && L[k1].cont && L[k1].kind==="text") k1++;
+  const chain=L.slice(k0,k1);
+  const el=doc.querySelector(`.tx-edit[data-img="${chain[0].id}"]`);
+  const top0 = el ? parseFloat(el.style.top)||28 : 28;
+  const pages=txPaginate(txJoin(chain.map(p=>p.html)), TX_BOTTOM-top0, TX_BOTTOM-28);
+  const same = pages.length===chain.length && pages.every((hh,i)=>hh===chain[i].html);
+  if(same) return false;
+  const neu=pages.map((hh,i)=> i<chain.length ? {...chain[i], html:hh, v:(chain[i].v||0)+1} : {id:uid(), kind:"text", cont:true, html:hh});
+  L.splice(k0, chain.length, ...neu);
+  return true;
+}
+/* pendant la frappe : on garde le curseur où il est, même s'il change de page */
+let txFlowTimer=null;
+function txFlowSoon(ed){
+  clearTimeout(txFlowTimer);
+  txFlowTimer=setTimeout(()=>{
+    const id=ed.dataset.img; if(String(id).startsWith("div:")) return;
+    const f=findPage(id); if(!f) return;
+    const next=f.sec.images[f.k+1];
+    if(!(ed.scrollHeight>ed.clientHeight+2) && !(next && next.cont)) return;
+    const sel=getSelection(); let marked=false;
+    if(sel.rangeCount && ed.contains(sel.anchorNode)){ const m=document.createElement("span"); m.dataset.caret="1"; const r=sel.getRangeAt(0).cloneRange(); r.collapse(false); r.insertNode(m); marked=true; }
+    txCommit(ed);
+    const changedNow = txReflow(id);
+    if(!changedNow){ if(marked) txCaretRestore(); return; }
+    changed();
+    if(marked) requestAnimationFrame(txCaretRestore);
+  }, 350);
+}
+function txCaretRestore(){
+  const m=doc.querySelector('.tx-edit [data-caret]');
+  if(m){
+    const ed=m.closest(".tx-edit"); ed.focus({preventScroll:true});
+    const r=document.createRange(); r.setStartBefore(m); r.collapse(true); const s=getSelection(); s.removeAllRanges(); s.addRange(r);
+    m.remove(); txCommit(ed);
+    const pg=ed.closest(".page"), rc=pg && pg.getBoundingClientRect();
+    if(rc && (rc.top>innerHeight-80 || rc.bottom<80)) pg.scrollIntoView({block:"nearest"});
+  }
+  // sécurité : aucun repère ne reste enregistré
+  for(const it of IT()) (it.images||[]).forEach((im,i)=>{ if(im.kind==="text" && /data-caret/.test(im.html||"")) it.images[i]={...im, html:im.html.replace(/<span data-caret="1"><\/span>/g,"")}; });
+}
+/* à l'affichage : une page qui déborde (ancien document, collage…) est repaginée toute seule */
+const txFlowQueue=new Set(); let txFlowRaf=0;
+function txQueueFlow(id){
+  if(!id || txFlowQueue.has(id)) return;
+  txFlowQueue.add(id);
+  if(!txFlowRaf) txFlowRaf=requestAnimationFrame(()=>{
+    txFlowRaf=0; const ids=[...txFlowQueue]; txFlowQueue.clear();
+    if(document.activeElement && document.activeElement.closest && document.activeElement.closest(".tx-edit")) return;   // la frappe s'en charge
+    let any=false; ids.forEach(i=>{ if(txReflow(i)) any=true; });
+    if(any){ changed(); toast("Texte trop long : la suite continue automatiquement sur les pages suivantes"); }
   });
 }
 
