@@ -1655,8 +1655,15 @@ function renderPagesBody(sec, extraCls){
 
   const drop = h("div","sec-drop",{textContent:"…ou glisser-déposer des fichiers ici (PDF, images)"});
   drop.addEventListener("click", ()=>{ activeSecForImport = sec.id; $("#inSecImgs").click(); });
-  wireDrop(drop, files => addFilesToSection(sec, files));
+  const pageHere = id => { if(movePageTo(id, {secId:sec.id})){ const pg=pageOf(id); toast(`Page déplacée${pg?` (page N° ${pgNo(pg)})`:""}`); setActivePage(id, {scroll:true}); } };
+  wireDrop(drop, files => addFilesToSection(sec, files), pageHere);
   body.append(drop);
+  // page lâchée ailleurs dans le jalon (zone vide de la grille, réglages…) : rangée à la fin
+  body.addEventListener("dragover", e=>{ if(dragPayload && dragPayload.kind==="page"){ e.preventDefault(); e.dataTransfer.dropEffect="move"; } });
+  body.addEventListener("drop", e=>{
+    if(!dragPayload || dragPayload.kind!=="page") return;
+    e.preventDefault(); e.stopPropagation(); const id=dragPayload.id; dragPayload=null; pageHere(id);
+  });
 
   if(sec.images.length){
     const grid = h("div","thumbs");
@@ -2440,11 +2447,17 @@ function setViewCols(n, keep){
 window.addEventListener("resize", ()=>{ if(zoom===null || viewCols>1) applyZoom(); });
 
 /* ============ Drag & drop générique ============ */
-function wireDrop(el, onFiles){
-  ["dragenter","dragover"].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();el.classList.add("drag");}));
+function wireDrop(el, onFiles, onPage){
+  ["dragenter","dragover"].forEach(ev=>el.addEventListener(ev,e=>{
+    if(dragPayload && !(onPage && dragPayload.kind==="page")) return;   // glisser interne non accepté ici
+    e.preventDefault();e.stopPropagation();el.classList.add("drag");
+    if(e.dataTransfer) e.dataTransfer.dropEffect = dragPayload ? "move" : "copy";
+  }));
   ["dragleave","dragend"].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();el.classList.remove("drag");}));
   el.addEventListener("drop", e=>{
     e.preventDefault();e.stopPropagation();el.classList.remove("drag");
+    // vignette glissée depuis l'appli : on déplace la page, on n'importe surtout pas son image d'aperçu
+    if(dragPayload){ const p=dragPayload; dragPayload=null; if(onPage && p.kind==="page") onPage(p.id); return; }
     if(e.dataTransfer?.files?.length) onFiles(e.dataTransfer.files);
   });
 }
@@ -5165,8 +5178,9 @@ mrList.addEventListener("drop", e=>{
    Un .mmd ouvre le document ; des images ou des PDF lâchés sur l'aperçu vont dans l'élément de la page visée
    (juste après elle), sinon dans l'élément actif. */
 const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types||[])].includes("Files");
-window.addEventListener("dragover", e=>{ if(hasFiles(e)){ e.preventDefault(); e.dataTransfer.dropEffect="copy"; } });
+window.addEventListener("dragover", e=>{ if(!dragPayload && hasFiles(e)){ e.preventDefault(); e.dataTransfer.dropEffect="copy"; } });
 window.addEventListener("drop", async e=>{
+  if(dragPayload){ e.preventDefault(); return; }          // vignette de l'appli lâchée hors cible : rien n'est importé
   if(!hasFiles(e)) return;
   e.preventDefault();
   const files=[...e.dataTransfer.files]; if(!files.length) return;
