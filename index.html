@@ -405,7 +405,7 @@
   .tb:disabled{opacity:.35;cursor:default;background:var(--btn)}
   .tb.on{background:var(--accent);color:#fff;border-color:var(--accent-2)}
   .tb svg{width:22px;height:22px}
-  .t-chap{color:#60a5fa} .t-jalon{color:#93c5fd} .t-sect{color:#a5b4fc} .t-sous{color:#c4b5fd}
+  .t-chap{color:#60a5fa} .t-jalon{color:#93c5fd} .t-dpad{color:#fcd34d} .t-sect{color:#a5b4fc} .t-sous{color:#c4b5fd}
   .t-text{color:#fcd34d} .t-crop{color:#6ee7b7} .t-som{color:#7dd3fc} .t-go{color:#7dd3fc} .t-move{color:#fcd34d}
   .t-exp,.t-col{color:#e5e7eb} .t-hide{color:#fbbf24} .t-ext{color:#6ee7b7} .t-mir{color:#ff9a3c}
   /* infobulle */
@@ -644,6 +644,19 @@
   .at-frame{flex:1;border:0;width:100%;height:100%;background:var(--bg)}
   .at-head h3.pe-title svg{color:#fcd34d}
   #at-out{z-index:95}
+  #dpad{position:fixed;z-index:60;display:flex;flex-direction:column;align-items:center;gap:6px;animation:dpIn .22s ease-out}
+  #dpad[hidden]{display:none}
+  @keyframes dpIn{from{transform:translate(40px,40px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+  .dp-name{max-width:190px;padding:3px 9px;border-radius:6px;background:#111827e6;border:1px solid #374151;color:#e5e7eb;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px #0007}
+  .dp-name b{color:#fcd34d;margin-right:5px}
+  .dp-cross{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:3px;padding:6px;border-radius:50%;background:#111827ee;border:1px solid #374151;box-shadow:0 8px 28px #000a}
+  .dp-b,.dp-c{display:grid;place-items:center;border:1px solid #4b5563;background:#1f2937;color:#fcd34d;cursor:pointer;padding:0;border-radius:9px;transition:background .12s,transform .08s}
+  .dp-b svg{width:22px;height:22px;fill:currentColor}.dp-c svg{width:18px;height:18px}
+  .dp-b:hover:not(:disabled){background:#374151;border-color:#fcd34d}.dp-b:active:not(:disabled){transform:scale(.92)}
+  .dp-b:disabled{color:#4b5563;background:#161b24;border-color:#2b3240;cursor:not-allowed}
+  .dp-c{border-radius:50%;color:#9ca3af;background:#111827}.dp-c:hover{color:#fff;border-color:#9ca3af}
+  .dp-u{grid-area:1/2}.dp-l{grid-area:2/1}.dp-c{grid-area:2/2}.dp-r{grid-area:2/3}.dp-d{grid-area:3/2}
+  .tb.on{outline:2px solid currentColor;outline-offset:-2px}
   #mv-modal{z-index:97}
   .toast{z-index:210}
   /* outils Masquer / Extraire actifs */
@@ -985,9 +998,8 @@ requestAnimationFrame(frame);
         <button class="pal-h" type="button" aria-expanded="true"><span>Édition</span><svg class="pal-chev" viewBox="0 0 24 24" fill="currentColor"><path d="M6 9h12l-6 7z"/></svg></button>
         <div class="pal-body">
           <button class="tb t-chap" id="tbChap" data-ic="chap" data-tip="Chapitre|Nouveau chapitre (1, 2, 3…), avec sa page intercalaire"></button>
-          <button class="tb t-jalon" id="tbJalon" data-ic="jalon" data-tip="Jalon|Nouveau jalon (1.1, 1.2…) dans le chapitre actif"></button>
-          <button class="tb t-sect" id="tbSect" data-ic="sect" data-tip="Section|Nouvelle section (1.1.1…) dans le jalon actif"></button>
-          <button class="tb t-sous" id="tbSous" data-ic="sous" data-tip="Sous-section|Nouvelle sous-section (1.1.1.1…) dans la section active"></button>
+          <button class="tb t-jalon" id="tbJalon" data-ic="dossier" data-tip="Dossier|Nouveau dossier, juste après le dossier sélectionné (ou dans le chapitre sélectionné). Son niveau (1.1, 1.1.1…) vient de sa place : l'outil Déplacer le range plus haut ou plus bas dans l'arborescence"></button>
+          <button class="tb t-dpad" id="tbDpad" data-ic="dpad" data-tip="Déplacer l'élément|Outil : une croix apparaît en bas à droite. ↑ ↓ font monter ou descendre l'élément sélectionné (avec son contenu), ← → le font remonter ou descendre d'un niveau dans l'arborescence ; il prend alors le rôle de sa nouvelle place (chapitre, dossier, sous-dossier). Flèches du clavier aussi ; Échap pour quitter"></button>
           <button class="tb t-text" id="tbText" data-ic="text" data-tip="Traitement de texte|Ajoute une page de texte à écrire directement dans l'aperçu"></button>
           <button class="tb t-crop" id="tbCrop" data-ic="crop" data-tip="Recadrer / pivoter|Recadre ou fait pivoter la page active (un plan, une photo…) ; sans page active, importe d'abord un fichier"></button>
         </div>
@@ -1202,6 +1214,18 @@ requestAnimationFrame(frame);
   </div>
 </div>
 
+<!-- ======= Croix de déplacement dans l'arborescence ======= -->
+<div id="dpad" hidden role="toolbar" aria-label="Déplacer l'élément sélectionné">
+  <div class="dp-name" id="dpName"></div>
+  <div class="dp-cross">
+    <button class="dp-b dp-u" data-d="up" title="Monter (avant l'élément précédent)"><svg viewBox="0 0 24 24"><path d="M12 6l-7 9h14z"/></svg></button>
+    <button class="dp-b dp-l" data-d="left" title="Remonter d'un niveau"><svg viewBox="0 0 24 24"><path d="M6 12l9-7v14z"/></svg></button>
+    <button class="dp-c" id="dpClose" title="Quitter l'outil (Échap)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8 8l8 8M16 8l-8 8"/></svg></button>
+    <button class="dp-b dp-r" data-d="right" title="Descendre d'un niveau (dans l'élément au-dessus)"><svg viewBox="0 0 24 24"><path d="M18 12l-9-7v14z"/></svg></button>
+    <button class="dp-b dp-d" data-d="down" title="Descendre (après l'élément suivant)"><svg viewBox="0 0 24 24"><path d="M12 18l-7-9h14z"/></svg></button>
+  </div>
+</div>
+
 <!-- ======= Pénétrator (courbes pénétromètre) ======= -->
 <div class="atelier" id="penetrator" role="dialog" aria-modal="true" aria-labelledby="peTitle" hidden>
   <div class="at-head">
@@ -1379,6 +1403,8 @@ function markDirty(){ dirty = true; document.body.classList.add("dirty"); }
 const ICONS = {
   chap:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
   jalon:'<path d="M5 21V4"/><path d="M5 4h11l-2 3.5L16 11H5"/>',
+  dossier:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/>',
+  dpad:'<path d="M9.5 2.5h5v7h7v5h-7v7h-5v-7h-7v-5h7z"/><path d="M12 5l-1 1.3h2zM12 19l-1-1.3h2zM5 12l1.3-1v2zM19 12l-1.3-1v2z" fill="currentColor"/>',
   sect:'<path d="M6 3h12v18l-6-4-6 4z"/>',
   sous:'<path d="M5 4v7a3 3 0 0 0 3 3h10"/><path d="M14 10l4 4-4 4"/>',
   text:'<path d="M4 6V4h16v2"/><path d="M12 4v16"/><path d="M9 20h6"/>',
@@ -1467,6 +1493,7 @@ function setActiveItem(id){
   activeItemId = id;
   document.querySelectorAll("#sectionsList .is-active").forEach(e=>e.classList.remove("is-active"));
   if(id){ const el=document.querySelector(`#sectionsList [data-id="${id}"]`); if(el) el.classList.add("is-active"); }
+  if(window.dpRefresh) dpRefresh();
 }
 function wireRowNav(el, id){
   el.addEventListener("click", e=>{
@@ -1739,7 +1766,7 @@ function setupListDnD(){
   c.addEventListener("dragend", ()=>{ clearMarks(); c.querySelectorAll(".dragging").forEach(el=>el.classList.remove("dragging")); });
 }
 
-function changed(){ markDirty(); renderSections(); renderDocument(); recordHistory(); }
+function changed(){ markDirty(); renderSections(); renderDocument(); recordHistory(); if(window.dpRefresh) dpRefresh(); }
 
 
 /* =====================================================================
@@ -3277,7 +3304,7 @@ const GI = {   // icônes (les mêmes que dans l'interface)
   move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="10" width="9" height="11.5" rx="1.5"/><rect x="15" y="12.5" width="6.5" height="9" rx="1" stroke-dasharray="2 2"/><path d="M7 10V8a4 4 0 0 1 4-4h3.5a3.8 3.8 0 0 1 3.8 3.8V10"/><path d="M15.6 7.6l2.7 2.7 2.7-2.7"/></svg>',
   image:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>'
 };
-["chap","jalon","sect","sous","text","crop","som","go","mirror","expand","collapse","hide","extract"].forEach(k=>{ GI["i_"+k]=svgIcon(k); });
+["chap","jalon","sect","sous","dossier","dpad","text","crop","som","go","mirror","expand","collapse","hide","extract"].forEach(k=>{ GI["i_"+k]=svgIcon(k); });
 GI.atelier=icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M7.5 17.5v-5h1.6a1.5 1.5 0 0 1 0 3H7.5"/><path d="M12 12.5v5h1.1a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2z"/><path d="M17 17.5v-5h2M17 15h1.6"/>'); GI.gantt=icon('<path d="M3 3v18h18"/><path d="M7 7h6"/><path d="M10 11h7"/><path d="M8 15h5"/><path d="M15 15h4"/>'); GI.eye=icon(EYE_ON); GI.eyeoff=icon(EYE_OFF);
 GI.penetro=icon('<path d="M3 3h18"/><path d="M5 3v18"/><path d="M8 7h3v3h5v3h-3v3h6v4"/><path d="M19 7l-2 2"/>');
 const b_ = (k,c)=>`<span class="hg-btn ${c||""}">${GI[k]}</span>`;
@@ -3295,13 +3322,12 @@ const GUIDE = [
     <p class="hg-intro">La colonne de gauche, c'est le plan de ton document, sur quatre niveaux. Elle se lit de haut en bas, exactement dans l'ordre où les pages sortiront. Les boutons de création sont en haut du volet gauche, dans la plage Édition (chaque plage se replie d'un clic sur son titre).</p>
     <ul class="hg-list">
       <li><b>${b_("i_chap","c-blue")} Chapitre</b><p>Les grandes parties du document (1 - ADMINISTRATIF, 2 - ESSAIS…). Chaque chapitre crée automatiquement sa page chapitre : une bande de titre en haut, avec son numéro et son titre, et le reste de la page est une page de texte où tu peux écrire (même barre d’outils que le traitement de texte ; si la page est pleine, la suite part sur une page de texte juste après). La hauteur de la bande se règle en tirant son bord bas, dans l’aperçu : elle change pour tous les chapitres à la fois. Dans ⛯ Paramètres › Chapitres, tu peux désactiver les pages de titre : le titre du chapitre s’affiche alors seulement en tête de sa première page (le texte déjà écrit sur une page chapitre devient une page de texte). Tu peux y déposer des pièces directement, sans jalon : elles suivent l’intercalaire, avant les jalons du chapitre. Un titre trop long n’est jamais coupé : il passe à la ligne, au sommaire comme sur les pages. <b>Mosaïque</b> : dès qu’un chapitre, un jalon ou une section contient au moins deux pièces, la ligne « Pièces par page » permet de les regrouper par 2, 4, 6 ou 9 sur une même page (reportage photo, planches…) ; une page de texte ou une pièce masquée garde sa page à elle.</p></li>
-      <li><b>${b_("i_jalon","c-blue")} Jalon</b><p>Un ensemble de pages dans un chapitre (1.1, 1.2…) : un Kbis, une attestation, un rapport d'essais… C'est là que tu importes tes fichiers. Sa première page porte son numéro et son nom en haut à gauche, en gras souligné.</p></li>
-      <li><b>${b_("i_sect")} Section</b><p>Pour découper un jalon (1.1.1, 1.1.2…). Sur sa première page, le jalon s'affiche, puis la section en italique juste en dessous.</p></li>
-      <li><b>${b_("i_sous")} Sous-section</b><p>Le niveau le plus fin (1.1.1.1…), rangé dans une section. Jalons, sections et sous-sections reçoivent tous des pages.</p></li>
+      <li><b>${b_("i_dossier","c-blue")} Dossier</b><p>Un seul bouton pour tous les dossiers : un ensemble de pages (un Kbis, une attestation, un rapport d'essais…), là où tu importes tes fichiers. Son niveau vient de sa place dans l'arborescence : <b>${b_("i_jalon")} jalon</b> dans un chapitre (1.1, 1.2…), <b>${b_("i_sect")} section</b> dans un jalon (1.1.1…), <b>${b_("i_sous")} sous-section</b> dans une section (1.1.1.1…). Sur sa première page, le jalon s'affiche en gras souligné, les niveaux en dessous en italique.</p></li>
     </ul>
     <p class="hg-sub">Ranger et organiser</p>
     <ul class="hg-list">
-      <li><b>Créer au bon endroit</b><p>Clique sur un élément de la structure : il se surligne en bleu, c'est l'élément actif. Un nouveau jalon se range dans le chapitre actif, une section dans le jalon actif, une sous-section dans la section active. Sans élément actif, tout s'ajoute à la fin.</p></li>
+      <li><b>Créer au bon endroit</b><p>Clique sur un élément de la structure : il se surligne en bleu, c'est l'élément actif. Un nouveau dossier se range juste après le dossier actif, au même niveau ; si c'est un chapitre qui est actif, il devient un jalon à la fin de ce chapitre. Sans élément actif, il s'ajoute à la fin. Pour le faire changer de niveau, utilise l'outil Déplacer ci-dessous.</p></li>
+      <li><b>${b_("i_dpad","c-amber")} Outil Déplacer (croix)</b><p>Une croix sort en bas à droite de l'aperçu. Elle agit sur l'élément sélectionné, avec tout son contenu : <b>↑ ↓</b> le font passer avant l'élément précédent ou après le suivant (et d'un chapitre ou d'un dossier à l'autre quand il arrive au bout), <b>← →</b> le font remonter d'un niveau ou le rangent dans l'élément juste au-dessus. Il prend alors le rôle de sa nouvelle place : un dossier remonté au premier niveau devient un chapitre, un chapitre rangé dans le précédent devient un jalon, un jalon descendu devient une section… Une flèche grisée = mouvement impossible. Les flèches du clavier marchent aussi ; Échap ou la croix centrale referme l'outil.</p></li>
       <li><b>${b_("grip")} Déplacer</b><p>Attrape un élément par sa poignée et glisse-le à sa place : une ligne bleue montre où il va se poser. Il emporte tout son contenu avec lui.</p></li>
       <li><b>${b_("caret")} Replier</b><p>Chaque niveau se replie. À l'ouverture d'un document, tout est replié pour garder une vue claire.</p></li>
       <li><b>${b_("eyeoff","c-amber")} Masquer</b><p>Une page ou un élément masqué (outil Masquer, plage Navigation) reste dans ton document, assombri, mais ne sort pas dans le PDF final : il n'a plus de numéro ni de ligne au sommaire, et les numéros suivants se recalent.</p></li>
@@ -3565,6 +3591,89 @@ function closePenetro(){ penetrator.hidden=true; document.body.classList.remove(
 window.momoPenetroEsc = ()=>{ if(!$("#at-out").hidden) closeModal("at-out"); else closePenetro(); };
 $("#btnPenetro").addEventListener("click", openPenetro);
 $("#peClose").addEventListener("click", closePenetro);
+
+/* ===== OUTIL DÉPLACER (croix) : monte / descend l'élément sélectionné avec tout son contenu,
+   ou le fait changer de niveau ; il prend le rôle de sa nouvelle place (chapitre ↔ dossier ↔ sous-dossier) ===== */
+const dpad=$("#dpad");
+function dpSetLevel(it, L){
+  if(L===0 && !isChapter(it)){ it.title=it.name||""; delete it.name; }
+  else if(L>0 && isChapter(it)){ it.name=it.title||""; delete it.title; }
+  it.type=TYPE_AT[L];
+}
+/* ce que chaque flèche ferait, pour l'élément à l'index a : null si impossible */
+function dpPlan(a){
+  const items=IT(), it=items[a]; if(!it) return {};
+  const L=lvl(it), end=blockEnd(a), maxSub=Math.max(...items.slice(a,end).map(lvl));
+  const plan={};
+  // précédent / suivant de même niveau, dans le même parent
+  let prev=-1; for(let i=a-1;i>=0;i--){ const li=lvl(items[i]); if(li<L) break; if(li===L){ prev=i; break; } }
+  const next= end<items.length && lvl(items[end])===L ? end : -1;
+  // parent et parents voisins (pour passer d'un parent à l'autre)
+  let par=-1; for(let i=a-1;i>=0;i--) if(lvl(items[i])<L){ par=i; break; }
+  if(prev>=0) plan.up={kind:"before", at:prev};
+  else if(L>0){ let pp=-1; for(let i=(par>=0?par:a)-1;i>=0;i--){ const li=lvl(items[i]); if(li===L-1){ pp=i; break; } if(li<L-1) break; } if(pp>=0) plan.up={kind:"into-end", at:pp}; }
+  if(next>=0) plan.down={kind:"after", at:next};
+  else if(L>0 && par>=0){ const pe=blockEnd(par); if(pe<items.length && lvl(items[pe])===L-1) plan.down={kind:"into-start", at:pe}; }
+  if(L>0) plan.left={kind:"out", par};
+  if(prev>=0 && maxSub<3) plan.right={kind:"in"};
+  return plan;
+}
+function dpMove(dir){
+  const a=activeItemId?idxOf(activeItemId):-1; if(a<0) return;
+  const p=dpPlan(a)[dir]; if(!p) return;
+  const items=IT(), end=blockEnd(a), it=items[a], L=lvl(it);
+  if(p.kind==="in"){                                   // devient le dernier sous-élément de l'élément au-dessus
+    items.slice(a,end).forEach(x=>dpSetLevel(x, lvl(x)+1));
+  }else{
+    const block=items.splice(a, end-a);
+    let pos;
+    if(p.kind==="out"){                                // remonte d'un niveau : se place juste après son ancien parent (et son contenu)
+      const pi=p.par;                                  // index inchangé (avant a)
+      block.forEach(x=>dpSetLevel(x, lvl(x)-1));
+      pos=blockEnd(pi);
+    }else{
+      const at = p.at>a ? p.at-block.length : p.at;    // index de la cible une fois le bloc retiré
+      if(p.kind==="before") pos=at;
+      else if(p.kind==="after") pos=blockEnd(at);
+      else if(p.kind==="into-end") pos=blockEnd(at);
+      else pos=at+1;                                   // into-start
+    }
+    items.splice(pos, 0, ...block);
+  }
+  // ouvre ses conteneurs pour qu'on le voie
+  const ni=idxOf(it.id); let need=lvl(it);
+  for(let i=ni-1;i>=0 && need>0;i--){ const li=lvl(IT()[i]); if(li<need){ collapsedNodes.delete(IT()[i].id); need=li; } }
+  changed(); setActiveItem(it.id);
+  const el=document.querySelector(`#sectionsList [data-id="${it.id}"]`); if(el) el.scrollIntoView({block:"nearest"});
+  if(lvl(it)!==L) toast(`${itemTitle(it)||"Élément"} devient ${UN_LABEL[lvl(it)]}`);
+}
+function dpPlace(){
+  const r=$("#canvas").getBoundingClientRect();
+  dpad.style.right=Math.max(12, innerWidth-r.right+22)+"px"; dpad.style.bottom=Math.max(12, innerHeight-r.bottom+78)+"px";
+}
+window.dpRefresh=function(){
+  if(dpad.hidden) return;
+  const a=activeItemId?idxOf(activeItemId):-1, plan=a>=0?dpPlan(a):{};
+  dpad.querySelectorAll(".dp-b").forEach(b=>b.disabled=!plan[b.dataset.d]);
+  const it=a>=0?IT()[a]:null;
+  $("#dpName").innerHTML = it ? `<b>${LABEL[lvl(it)]}</b>${escapeHtml(String(itemTitle(it)||"(sans titre)"))}` : "Sélectionne un élément dans la structure";
+};
+function dpToggle(on){
+  on = on ?? dpad.hidden;
+  dpad.hidden=!on; $("#tbDpad").classList.toggle("on", on);
+  if(on){ dpPlace(); dpRefresh(); }
+}
+$("#tbDpad").addEventListener("click", ()=>dpToggle());
+$("#dpClose").addEventListener("click", ()=>dpToggle(false));
+dpad.querySelectorAll(".dp-b").forEach(b=>b.addEventListener("click", ()=>dpMove(b.dataset.d)));
+addEventListener("resize", ()=>{ if(!dpad.hidden) dpPlace(); });
+document.addEventListener("keydown", e=>{
+  if(dpad.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.target.closest && e.target.closest("input,textarea,select,[contenteditable=true],.tx-edit")) return;
+  if(e.key==="Escape"){ dpToggle(false); return; }
+  const d={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"}[e.key];
+  if(d){ e.preventDefault(); e.stopPropagation(); dpMove(d); }
+}, true);
 
 /* élément du document qui recevra les fichiers produits */
 function atTargetSec(){
@@ -4690,9 +4799,11 @@ function addItem(L){
   if(el){ el.scrollIntoView({block:"nearest"}); const inp=el.querySelector("input"); if(inp) inp.focus(); }
 }
 $("#tbChap").addEventListener("click", ()=>addItem(0));
-$("#tbJalon").addEventListener("click", ()=>addItem(1));
-$("#tbSect").addEventListener("click", ()=>addItem(2));
-$("#tbSous").addEventListener("click", ()=>addItem(3));
+/* un seul bouton de dossier : même niveau que le dossier sélectionné, ou 1er niveau dans le chapitre sélectionné */
+$("#tbJalon").addEventListener("click", ()=>{
+  const a=activeItemId?findItem(activeItemId):null;
+  addItem(a && !isChapter(a) ? lvl(a) : 1);
+});
 $("#tbText").addEventListener("click", addTextPage);
 $("#tbCrop").addEventListener("click", startCrop);
 $("#tbSom").addEventListener("click", scrollToSommaire);
