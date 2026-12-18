@@ -123,7 +123,7 @@
   .jalon .iconbtn{color:#dbeafe}
   .jalon .iconbtn:hover{background:rgba(255,255,255,.16);color:#fff}
   .jalon .tp-ic{color:#bfdbfe}
-  .jalon-group.collapsed>.jalon-sections{display:none}
+  .jalon-group.collapsed>.jalon-sections,.jalon-group.collapsed>.chap-body{display:none}
   .jalon-caret{transition:transform .15s}
   .jalon-group.collapsed .jalon-caret{transform:rotate(-90deg)}
   /* arborescence : un trait d'affiliation à chaque niveau, avec un petit raccord vers chaque enfant */
@@ -839,6 +839,24 @@
   @media (max-width:1100px){ #app-logo svg{height:18px} .file-label{max-width:6rem} .panel{flex-basis:320px} }
 .dd-menu .mi-t{display:flex;flex-direction:column;line-height:1.2;flex:1;min-width:0}
 .dd-menu .mi-t small{font-size:10.5px;font-weight:500;opacity:.6;margin-top:1px}
+/* ===== code couleur des niveaux : du rouge (1er niveau) au bleu (4e niveau) ===== */
+  :root{--lv0:#ff0000;--lv1:#aa0055;--lv2:#5500aa;--lv3:#0000ff}
+  .jalon{--lc:var(--lv0)} .node-card.lvl1{--lc:var(--lv1)} .node-card.lvl2{--lc:var(--lv2)} .node-card.lvl3{--lc:var(--lv3)}
+  .jalon{background:color-mix(in srgb,var(--lc) 26%,#111827);border:1px solid color-mix(in srgb,var(--lc) 70%,#111827);border-left:5px solid var(--lc);color:#fff}
+  .jalon-group:not(.collapsed)>.jalon{border-radius:6px 6px 0 0;margin-bottom:0}
+  .jalon-group>.chap-body{border:1px solid color-mix(in srgb,var(--lv0) 70%,#111827);border-top:0;border-left:5px solid var(--lv0);border-radius:0 0 6px 6px;margin:0 0 10px}
+  .jalon-group>.chap-body::before{display:none}
+  .jalon .tp-ic,.jalon .grip,.jalon .iconbtn{color:#fecaca}
+  .node-card.lvl1,.node-card.lvl2,.node-card.lvl3{border-color:color-mix(in srgb,var(--lc) 60%,#374151);border-left:5px solid var(--lc)}
+  .node-card.lvl1>.sec-top,.node-card.lvl2>.sec-top,.node-card.lvl3>.sec-top{background:color-mix(in srgb,var(--lc) 20%,#111827)}
+  .node-card.lvl1 .tp-ic,.node-card.lvl2 .tp-ic,.node-card.lvl3 .tp-ic{color:color-mix(in srgb,var(--lc) 45%,#fff)}
+  /* pastille du numéro, à la couleur du niveau */
+  .jalon-num,.node-num,.node-card.lvl2 .node-num,.node-card.lvl3 .node-num{background:var(--lc);color:#fff;border-radius:999px;padding:1px 7px;min-width:22px;text-align:center;font-size:12px;font-weight:700;line-height:17px;box-shadow:0 0 0 1px rgba(255,255,255,.18) inset}
+  .node-card.is-active>.sec-top{background:color-mix(in srgb,var(--lc) 38%,#111827)}
+  .node-card.is-active{border-color:#93c5fd;border-left-color:var(--lc)}
+  .jalon.is-active{outline:2px solid #93c5fd;outline-offset:1px}
+  .mr-row.lvl0 .mr-n{color:#fca5a5}.mr-row.lvl1 .mr-n{color:color-mix(in srgb,var(--lv1) 45%,#fff)}.mr-row.lvl2 .mr-n{color:color-mix(in srgb,var(--lv2) 45%,#fff)}.mr-row.lvl3 .mr-n{color:color-mix(in srgb,var(--lv3) 50%,#fff)}
+  #dpName b{display:inline-block;background:#3b82f6;color:#fff;border-radius:999px;padding:0 7px;margin-right:6px}
 </style>
 
 <!-- Animation d'ouverture : les 2 M de MOMO se superposent ; DOC se construit par des feuilles qui s'empilent -->
@@ -1576,7 +1594,8 @@ function renderSections(){
       const group = h("div","jalon-group"+(hid.has(item.id)?" is-hidden":""));
       if(collapsedNodes.has(item.id)) group.classList.add("collapsed");
       group.append(renderChapter(item, nums[item.id], group));
-      const kids = h("div","jalon-sections"); kids.append(renderPagesBody(item, "chap-body")); group.append(kids);
+      group.append(renderPagesBody(item, "chap-body"));      // collé au bandeau du chapitre : une seule carte
+      const kids = h("div","jalon-sections"); group.append(kids);
       parent.append(group); ctx[0]=kids;
     }else{
       const group = h("div","node-group lvl"+L+(hid.has(item.id)?" is-hidden":""));
@@ -3697,7 +3716,7 @@ window.dpRefresh=function(){
   const a=activeItemId?idxOf(activeItemId):-1, plan=a>=0?dpPlan(a):{};
   dpad.querySelectorAll(".dp-b").forEach(b=>b.disabled=!plan[b.dataset.d]);
   const it=a>=0?IT()[a]:null;
-  $("#dpName").innerHTML = it ? `<b>${numbering()[it.id]||""}</b>${escapeHtml(String(itemTitle(it)||"(sans intitulé)"))}` : "Sélectionne une ligne dans la structure";
+  $("#dpName").innerHTML = it ? `<b style="background:var(--lv${lvl(it)})">${numbering()[it.id]||""}</b>${escapeHtml(String(itemTitle(it)||"(sans intitulé)"))}` : "Sélectionne une ligne dans la structure";
 };
 function dpToggle(on){
   on = on ?? dpad.hidden;
